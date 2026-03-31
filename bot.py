@@ -12,19 +12,22 @@ intents.guilds = True
 bot = commands.Bot(command_prefix="!", intents=intents)
 
 CHANNEL_ID = 1363550663879033068  # voice channel
-LEADERBOARD_CHANNEL_ID = 1363146885363405062  # ✅ your TEXT channel
+LEADERBOARD_CHANNEL_ID = 1363146885363405062  # text channel
 
 MESSAGE_ID = None
+DATA_FILE = "data.json"
+
+# 📄 ensure data file exists
+if not os.path.exists(DATA_FILE):
+    with open(DATA_FILE, "w") as f:
+        json.dump({}, f)
 
 def load_data():
-    try:
-        with open("data.json", "r") as f:
-            return json.load(f)
-    except:
-        return {}
+    with open(DATA_FILE, "r") as f:
+        return json.load(f)
 
 def save_data(data):
-    with open("data.json", "w") as f:
+    with open(DATA_FILE, "w") as f:
         json.dump(data, f)
 
 # 🏆 leaderboard builder
@@ -82,7 +85,7 @@ async def on_voice_state_update(member, before, after):
         data[user_id] = data.get(user_id, 0) + 1
         save_data(data)
 
-# manual command still works
+# manual command
 @bot.command()
 async def deadleaderboard(ctx):
     msg = await get_leaderboard()
