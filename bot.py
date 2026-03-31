@@ -1,4 +1,4 @@
-from discord.ext import commands
+from discord.ext import commands, tasks
 import discord
 import json
 import os
@@ -11,7 +11,10 @@ intents.guilds = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-CHANNEL_ID = 1363550663879033068  # replace with your voice channel ID
+CHANNEL_ID = 1363550663879033068  # voice channel
+LEADERBOARD_CHANNEL_ID = 1363146885363405062  # ✅ your TEXT channel
+
+MESSAGE_ID = None
 
 def load_data():
     try:
@@ -24,10 +27,52 @@ def save_data(data):
     with open("data.json", "w") as f:
         json.dump(data, f)
 
+# 🏆 leaderboard builder
+async def get_leaderboard():
+    data = load_data()
+    sorted_users = sorted(data.items(), key=lambda x: x[1], reverse=True)
+
+    msg = "**💀 Dead Joke Leaderboard 💀**\n\n"
+    medals = ["🥇", "🥈", "🥉"]
+
+    for i, (user_id, count) in enumerate(sorted_users[:10], start=1):
+        try:
+            user = await bot.fetch_user(int(user_id))
+            medal = medals[i-1] if i <= 3 else f"{i}."
+            msg += f"{medal} {user.name} - {count}\n"
+        except:
+            msg += f"{i}. Unknown User - {count}\n"
+
+    return msg
+
+# 🔁 auto refresh
+@tasks.loop(seconds=10)
+async def update_leaderboard():
+    global MESSAGE_ID
+
+    channel = bot.get_channel(LEADERBOARD_CHANNEL_ID)
+    if channel is None:
+        return
+
+    leaderboard_text = await get_leaderboard()
+
+    if MESSAGE_ID is None:
+        message = await channel.send(leaderboard_text)
+        MESSAGE_ID = message.id
+    else:
+        try:
+            message = await channel.fetch_message(MESSAGE_ID)
+            await message.edit(content=leaderboard_text)
+        except:
+            message = await channel.send(leaderboard_text)
+            MESSAGE_ID = message.id
+
 @bot.event
 async def on_ready():
     print(f"Logged in as {bot.user}")
+    update_leaderboard.start()
 
+# 🎤 track joins
 @bot.event
 async def on_voice_state_update(member, before, after):
     if after.channel and after.channel.id == CHANNEL_ID:
@@ -37,17 +82,10 @@ async def on_voice_state_update(member, before, after):
         data[user_id] = data.get(user_id, 0) + 1
         save_data(data)
 
+# manual command still works
 @bot.command()
 async def deadleaderboard(ctx):
-    data = load_data()
-    sorted_users = sorted(data.items(), key=lambda x: x[1], reverse=True)
-
-    msg = "**💀 Dead Joke Leaderboard 💀**\n"
-    for i, (user_id, count) in enumerate(sorted_users[:10], start=1):
-        user = await bot.fetch_user(int(user_id))
-        msg += f"{i}. {user.name} - {count}\n"
-
+    msg = await get_leaderboard()
     await ctx.send(msg)
 
-# SAFE: token is loaded from environment variable
 bot.run(os.getenv("TOKEN"))
